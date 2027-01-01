@@ -127,8 +127,10 @@ def youtube_search(q: str, days: int = 30, order: str = 'viewCount'):
             out.append({'id':v['id'],'title':sn.get('title',''),'channel':sn.get('channelTitle',''),'thumbnail':thumb,'views':int(v.get('statistics',{}).get('viewCount',0)),'url':'https://www.youtube.com/watch?v='+v['id'],'publishedAt':sn.get('publishedAt'),'license':sn.get('license','')})
         out.sort(key=lambda x:x['views'],reverse=True)
         return {'items':out}
+    
     except requests.RequestException as e:
-        raise HTTPException(502, f'YouTube API 요청 실패: {str(e)[:
+        raise HTTPException(502, f'YouTube API 요청 실패: {str(e)[:180]}')
+
 @app.get("/")
 def home():
     html_file = Path(__file__).with_name("clipgongbang_ytdlp.html")
