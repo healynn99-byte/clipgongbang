@@ -128,4 +128,8 @@ def youtube_search(q: str, days: int = 30, order: str = 'viewCount'):
         out.sort(key=lambda x:x['views'],reverse=True)
         return {'items':out}
     except requests.RequestException as e:
-        raise HTTPException(502, f'YouTube API 요청 실패: {str(e)[:180]}')
+        raise HTTPException(502, f'YouTube API 요청 실패: {str(e)[:
+@app.get("/")
+def home():
+    html_file = Path(__file__).with_name("clipgongbang_ytdlp.html")
+    return FileResponse(html_file, media_type="text/html")
