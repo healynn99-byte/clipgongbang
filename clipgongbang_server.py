@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 import re
+import importlib.util
 import tempfile
 from pathlib import Path
 from urllib.parse import urlparse
@@ -43,23 +44,29 @@ def ydl_options(*, download: bool = False, outtmpl: str | None = None):
         "noplaylist": True,
         "quiet": True,
         "no_warnings": True,
-        "socket_timeout": 25,
+        "socket_timeout": 30,
         "retries": 3,
         "fragment_retries": 3,
         "file_access_retries": 2,
         "max_filesize": 500 * 1024 * 1024,
         "restrictfilenames": True,
+        # Cheatsheet: select a YouTube player-client combination.
+        "extractor_args": {
+            "youtube": ["player_client=default,-android_sdkless"]
+        },
     }
 
-    # Optional: set YOUTUBE_COOKIES_FILE to the path of a Netscape-format
-    # cookies.txt file stored as a Render Secret File. Never hard-code cookies.
+    # Cheatsheet: Chrome-like TLS impersonation requires curl-cffi.
+    # It is enabled only when the dependency is installed in Render.
+    if importlib.util.find_spec("curl_cffi") is not None:
+        opts["impersonate"] = "chrome"
+
+    # Optional Netscape-format cookies.txt uploaded as a Render Secret File.
+    # Do not commit cookies or expose them in GitHub/chat.
     cookies_file = os.getenv("YOUTUBE_COOKIES_FILE", "").strip()
     if cookies_file:
         if not Path(cookies_file).is_file():
-            raise RuntimeError(
-                "YOUTUBE_COOKIES_FILE 경로에 쿠키 파일이 없어요. "
-                "Render Secret File 경로를 확인해 주세요."
-            )
+            raise RuntimeError("YOUTUBE_COOKIES_FILE 경로에 쿠키 파일이 없어요. Render Secret File 경로를 확인해 주세요.")
         opts["cookiefile"] = cookies_file
 
     if download:
@@ -85,7 +92,12 @@ def youtube_info(req: VideoRequest):
             "webpage_url": info.get("webpage_url") or url,
         }
     except Exception as e:
-        raise HTTPException(502, f"영상 정보를 가져오지 못했어요: {str(e)[:240]}")
+        detail = str(e)
+        if "confirm you're not a bot" in detail.lower():
+            message = "유튜브가 Render 서버의 접속을 봇 확인 단계에서 차단했어요. yt-dlp 설정을 적용했지만 서버 IP 또는 추가 인증 문제일 수 있어요."
+        else:
+            message = f"영상 정보를 가져오지 못했어요: {detail[:240]}"
+        raise HTTPException(502, message)
 
 @app.post("/api/youtube/download")
 def youtube_download(req: VideoRequest):
@@ -109,13 +121,10 @@ def youtube_download(req: VideoRequest):
     except Exception as e:
         tmp.cleanup()
         detail = str(e)
-        if "Sign in to confirm you're not a bot" in detail or "confirm you're not a bot" in detail.lower():
-            message = (
-                "유튜브가 Render 서버의 자동 접속을 차단했어요. "
-                "CC BY 영상이어도 이 차단은 별개예요. "
-                "Render에 YOUTUBE_COOKIES_FILE 쿠키 파일을 설정한 뒤 다시 시도할 수 있지만, "
-                "쿠키가 만료됐거나 유튜브가 추가 인증을 요구하면 계속 실패할 수 있어요."
-            )
+        if "confirm you're not a bot" in detail.lower():
+            message = "유튜브가 Render 서버의 접속을 봇 확인 단계에서 차단했어요. 플레이어 설정과 브라우저 호환 옵션을 적용했지만, 서버 IP 차단 또는 추가 인증이 원인일 수 있어요."
+        elif "ffmpeg" in detail.lower():
+            message = "영상 다운로드 중 FFmpeg가 필요하다는 오류가 발생했어요. Render 환경에 FFmpeg가 설치되어 있는지 확인해 주세요."
         else:
             message = f"영상 다운로드 실패: {detail[:240]}"
         raise HTTPException(502, message)
